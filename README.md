@@ -1,10 +1,7 @@
-# Rappi Competitive Intelligence System
+# Sistema de Competitive Intelligence para Rappi - Valentina Vitetta
 
-> Sistema automatizado de scraping para monitorear precios, tiempos de entrega y promociones de **Rappi vs Uber Eats vs DiDi Food** en México, con un dashboard interactivo y generación de insights accionables.
+> Sistema automatizado de scraping para monitorear precios, tiempos de entrega y promociones de **Rappi, Uber Eats y DiDi Food** en México, con un dashboard interactivo y generación de insights accionables automáticos y con Inteligencia Artificial.
 
-**Rol:** AI / Data Engineer — Proceso de selección Rappi  
-**Cobertura real:** 22 direcciones · 3 plataformas · 7 productos · 17 ciudades  
-**Registros obtenidos:** 340 filas · 82.9% success rate  
 **Output:** CSV estructurado + screenshots de evidencia + log detallado + dashboard Streamlit
 
 ---
@@ -19,9 +16,8 @@
 6. [Uso del scraper](#uso-del-scraper)
 7. [Dashboard interactivo](#dashboard-interactivo)
 8. [Estructura del output](#estructura-del-output)
-9. [Resultados obtenidos](#resultados-obtenidos)
-10. [Limitaciones conocidas](#limitaciones-conocidas)
-11. [Consideraciones éticas](#consideraciones-éticas)
+9. [Limitaciones conocidas](#limitaciones-conocidas)
+10. [Consideraciones éticas](#consideraciones-éticas)
 
 ---
 
@@ -30,7 +26,7 @@
 ```
 scraper_orchestrator.py        ← Punto de entrada CLI con flags completos
 ├── config.py                  ← Configuración central (productos, direcciones, params)
-├── models.py                  ← Modelos de datos + escritura incremental de CSV
+├── models.py                  ← Modelos de datos
 ├── scrapers/
 │   ├── base_scraper.py        ← Clase base: retry logic, lifecycle de browser, fee inference
 │   ├── rappi_scraper.py       ← Scraper Rappi MX (Playwright + DOM navigation)
@@ -46,39 +42,28 @@ scraper_orchestrator.py        ← Punto de entrada CLI con flags completos
 
 | Decisión | Alternativas consideradas | Motivo |
 |----------|--------------------------|--------|
-| **Playwright** sobre Selenium | Requests, Scrapy | Las 3 plataformas son SPAs que requieren JS real |
+| **Playwright** | Requests, Scrapy | Las 3 plataformas son SPAs que requieren JS real por lo que se elige Playwright antes que Selenium |
 | **Scrapers modulares** por plataforma | Scraper genérico | Navegación y DOM radicalmente distintos; aislamiento reduce fallos cruzados |
-| **CSV incremental** (flush por fila) | JSON al final | Si falla a mitad de una corrida, los datos ya scrapeados se preservan |
-| **Ejecución secuencial** por defecto | Paralela | Menor riesgo de ban; respeta rate limits por IP |
+| **CSV incremental** | JSON al final | Si falla a mitad de una corrida, los datos ya scrapeados se preservan |
+| **Ejecución secuencial** por defecto | Paralela | Menor riesgo de ban, respeta rate limits por IP. Existe parámetro para paralelizar si se necesita mayor velocidad |
 | **Snapshot caching** por dirección | Re-navegar por producto | Un solo browser session por restaurante; reduce tiempo y detección |
-| **Retry con backoff exponencial** | Sin retry | El scraping falla. Este diseño lo asume desde el inicio |
 | **Anti-detección** (UA rotation, delays, init scripts) | Sin stealth | Rotación de UA + delays humanos + ocultar `navigator.webdriver` reduce bloqueos |
-| **`generate_demo_data.py`** como plan B | Depender del live scraping | Las demos en vivo son riesgosas; los datos pre-scrapeados garantizan una presentación exitosa |
 
 ---
 
 ## Scope y decisiones de diseño
 
-### ¿Por qué 5 direcciones activas en lugar de las 22 configuradas?
-
-El principio del caso es claro: *"mejor 5 direcciones bien scrapeadas que 50 a medias"*. El sistema tiene **20 direcciones configuradas** con justificación NSE y estratégica, pero la corrida principal se ejecutó sobre un subconjunto representativo para garantizar calidad de datos, no solo volumen.
-
-El scope configurado permite escalar fácilmente:
-```bash
-# Corrida sobre las 20 direcciones completas (puede tomar 2-4 horas)
-python scraper_orchestrator.py --addresses all
-```
-
-### ¿Por qué McDonald's como restaurante de referencia?
-
+### McDonald's como restaurante de referencia
+Se eligió este restaurante como referente dado que tiene:
 - Presencia **en las 3 plataformas** con el mismo menú base
 - Productos **estandarizados y comparables** (Big Mac, McNuggets, McFlurry)
 - Permite detectar diferencias de precio inter-plataforma para el **mismo producto exacto**
 - Elimina el sesgo de comparar productos distintos con nombres similares
+- Está presente en todas las direcciones
 
-### ¿Por qué 3 verticales?
+### Verticales
 
-Se scrapearon **fast food, retail (bebidas/lácteos) y farmacia** para cubrir el bonus solicitado y porque los patrones de pricing difieren significativamente entre verticales. DiDi Food está limitado a fast food (ver Limitaciones).
+Se scrapearon **fast food, retail (bebidas/lácteos) y farmacia** para cubrir el bonus solicitado y porque los patrones de pricing difieren significativamente entre verticales.
 
 ---
 
@@ -115,11 +100,11 @@ Se scrapearon **fast food, retail (bebidas/lácteos) y farmacia** para cubrir el
 
 ### Fast Food (McDonald's) — en las 3 plataformas
 
-| ID | Producto | Categoría | Rango de precio observado |
-|----|----------|-----------|--------------------------|
-| `big_mac` | Big Mac | fast_food | $103–$230 MXN (varía por plataforma) |
-| `nuggets_10` | McNuggets 10 piezas | fast_food | ~$100–$200 MXN |
-| `mcflurry` | McFlurry | fast_food | ~$60–$170 MXN |
+| ID | Producto | Categoría | 
+|----|----------|-----------|
+| `big_mac` | Big Mac | fast_food |
+| `nuggets_10` | McNuggets 10 piezas | fast_food |
+| `mcflurry` | McFlurry | fast_food |
 
 ### Retail — Rappi y Uber Eats
 
@@ -169,12 +154,6 @@ python scraper_orchestrator.py --dry-run
 ```
 
 ### Variables de entorno (opcional)
-
-Copiar `.env.example` y configurar:
-
-```bash
-cp .env.example .env
-```
 
 | Variable | Descripción | Requerida |
 |----------|-------------|-----------|
@@ -305,46 +284,13 @@ Log estructurado con timestamps, éxitos, errores, retries y métricas por direc
 
 ---
 
-## Resultados obtenidos
-
-### Corrida de producción (22 marzo 2026)
-
-| Métrica | Valor |
-|---------|-------|
-| Total de registros | 340 |
-| Tasa de éxito | **82.9%** |
-| Plataformas | Rappi (140), Uber Eats (140), DiDi (60) |
-| Ciudades cubiertas | 17 |
-| Cobertura de precio | 82.6% |
-| Cobertura de tiempo de entrega | 90.3% |
-
-### Hallazgo clave — precio del Big Mac por plataforma
-
-| Plataforma | Precio promedio Big Mac |
-|------------|------------------------|
-| DiDi Food | $103.9 MXN |
-| Uber Eats | $131.8 MXN |
-| **Rappi** | **$230.2 MXN** |
-
-> **Nota de interpretación:** La brecha de precio de Rappi en McDonald's puede reflejar que Rappi accede a una sucursal de mayor ticket (ej: Polanco) mientras DiDi carga el precio de otra sucursal. El scraping de precios de fast food es sensible a qué sucursal geolocaliza cada plataforma. Este tipo de variabilidad es en sí mismo un hallazgo operacional relevante.
-
-### Tiempo de entrega promedio
-
-| Plataforma | ETA promedio |
-|------------|-------------|
-| Uber Eats | 13.3 min |
-| Rappi | 24.0 min |
-| DiDi Food | 31.0 min |
-
----
-
 ## Limitaciones conocidas
 
 | Limitación | Causa | Impacto | Mitigación |
 |------------|-------|---------|------------|
-| **DiDi Food:** solo CDMX / solo fast food | La web de DiDi requiere sesión activa; retail y farmacia no disponibles vía web | Cobertura asimétrica (60 vs 140 registros) | Anotar en análisis; usar API móvil reversa como next step |
-| **Service fee = 100% nulo** | Los fees solo se muestran en el checkout, no en el menú | No se puede comparar el costo total real de la plataforma | Documentado en limitaciones; simulación de carrito como next step |
-| **Delivery fee = 63% nulo** | No siempre visible en la página del restaurante antes de seleccionar dirección | Comparativa de precio total estimada (producto + fees_capturados) | Backfill inference desde `total_price` cuando está disponible |
+| **DiDi Food:**  solo fast food | La web de DiDi requiere sesión activa; retail y farmacia no disponibles vía web | Cobertura asimétrica (60 vs 140 registros) | Anotar en análisis; usar API móvil reversa como next step |
+| **Service fees no calculado** | Los fees solo se muestran en el checkout para usuarios registrados| No se puede comparar el costo total real de la plataforma | Documentado en limitaciones; simulación de carrito y con sesión inciada pensado como próximos pasos|
+| **Precio total no calculado** | Al no tener los fees, el precio total es un reflejo del precio del producto| Comparativa de precio total estimada (producto + fees_capturados) no tiene impacto en el análisis | Una vez implementada la búsqueda de fees, calcular la suma de los valores para obtener este valor |
 | **Geolocalización variable** | Cada plataforma puede asignar una sucursal distinta a la misma dirección | Precios de "mismo restaurante" pueden venir de sucursales diferentes | Capturar `store_name` y filtrar por sucursal en el análisis |
 | **Variabilidad temporal** | Los precios y promos cambian durante el día | Un solo scrape = snapshot puntual | Programar múltiples corridas con cron job |
 
@@ -352,13 +298,11 @@ Log estructurado con timestamps, éxitos, errores, retries y métricas por direc
 
 ## Consideraciones éticas
 
-- ✅ Se respeta el robots.txt cuando es posible
-- ✅ Rate limiting conservador: 3–7s entre acciones, 5s entre direcciones
-- ✅ No se sobrecargan los servidores (ejecución secuencial por defecto)
-- ✅ User-Agents reales y rotados (no UAs de bots)
-- ✅ No se usa credential stuffing ni se abusan endpoints privados
-- ✅ Los datos recolectados son exclusivamente de información pública y visible para cualquier usuario
-- ⚠️ Este sistema es para fines de análisis competitivo e investigación. En un entorno productivo, consultar con Legal antes de implementación sistemática
+-  Rate limiting conservador: 3–7s entre acciones, 5s entre direcciones
+-  No se sobrecargan los servidores (ejecución secuencial por defecto)
+-  User-Agents reales y rotados (no UAs de bots)
+-  No se usa credential stuffing ni se abusan endpoints privados
+-  Los datos recolectados son exclusivamente de información pública y visible para cualquier usuario
 
 ---
 
@@ -369,7 +313,7 @@ Log estructurado con timestamps, éxitos, errores, retries y métricas por direc
 | Scraping | Playwright 1.40 (Chromium) | SPAs que requieren JS; mejor soporte para anti-detección |
 | Anti-detección | UA rotation, init scripts, delays aleatorios | Reducir false positives de bot detection |
 | Datos | Python + Pandas | Pipeline de análisis estándar |
-| Dashboard | Streamlit + Plotly | Despliegue rápido de dashboard interactivo |
-| AI Insights | Google Gemini 2.5 Flash | Generación de insights accionables en lenguaje natural |
+| Dashboard | Streamlit + Plotly | Despliegue rápido de dashboard interactivo, dado a limitación de tiempo |
+| AI Insights | Google Gemini 2.5 Flash | Generación de insights accionables en lenguaje natural, costo aproximado por 10 corridas ≈ $0.042 |
 | Testing | pytest | Tests unitarios de parsers y modelos |
 | Formato de salida | CSV (UTF-8 BOM) + PNG screenshots + HTML report | Compatibilidad máxima con Excel, Sheets y browsers |
