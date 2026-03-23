@@ -2,3 +2,6 @@
 .env
 __pycache__/
 *.pyc
+# Ignore session state
+output/sessions/
+
